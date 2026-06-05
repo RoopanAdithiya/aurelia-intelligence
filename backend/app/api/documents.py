@@ -450,6 +450,26 @@ async def delete_document(
     )
 
     return {"message": "Document deleted successfully"}
+
+@router.get("/{document_id}/file", summary="Serve original document file")
+async def get_document_file(
+    document_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from fastapi.responses import FileResponse
+    import os
+    doc = await _get_owned_doc(document_id, current_user.id, db)
+    version = await _get_current_version(doc.id, db)
+    if not version:
+        raise NotFoundException("No file found")
+    if not os.path.exists(version.file_path):
+        raise NotFoundException("File not found on disk")
+    return FileResponse(
+        path=version.file_path,
+        media_type=version.mime_type,
+        filename=version.file_name,
+    )
 # ── Private helpers ────────────────────────────────────────────────────────────
 
 async def _get_owned_doc(document_id: str, user_id, db: AsyncSession) -> Document:

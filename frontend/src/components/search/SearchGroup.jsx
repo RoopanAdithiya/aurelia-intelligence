@@ -16,7 +16,7 @@ function typeColor(type) {
   return TYPE_COLORS[type?.toLowerCase()] || TYPE_COLORS.report;
 }
 
-export default function SearchGroup({ group, selectedChunkId, onSelectChunk }) {
+export default function SearchGroup({ group, query, selectedChunkId, onSelectChunk }) {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -87,6 +87,7 @@ export default function SearchGroup({ group, selectedChunkId, onSelectChunk }) {
               <SearchResultCard
                 key={chunk.chunk_id ?? chunk.chunk_index}
                 chunk={chunk}
+                query={query}
                 isSelected={selectedChunkId === (chunk.chunk_id ?? chunk.chunk_index)}
                 onSelect={onSelectChunk}
               />

@@ -13,6 +13,8 @@ from app.core.dependencies import get_db, get_current_user
 from app.models.user import User
 from app.services.embeddings import embed_query
 from app.db.vector_store import similarity_search
+from app.models.document_chunk import DocumentChunk as DocumentChunkModel
+from sqlalchemy import or_
 
 router = APIRouter()
 
@@ -104,3 +106,72 @@ async def semantic_search(
         results = results,
         total   = len(results),
     )
+
+
+class KeywordSearchRequest(BaseModel):
+    query:       str       = Field(..., min_length=1, max_length=1000)
+    document_id: str | None = None
+    limit:       int       = Field(20, ge=1, le=50)
+
+@router.post("/keyword")
+async def keyword_search(
+    body:         KeywordSearchRequest,
+    current_user: User        = Depends(get_current_user),
+    db:           AsyncSession = Depends(get_db),
+):
+    from uuid import UUID
+
+    # Get user's documents
+    docs_result = await db.execute(
+        select(Document).where(
+            Document.user_id   == current_user.id,
+            Document.is_deleted == False,
+        )
+    )
+    user_docs = {str(doc.id): doc.title for doc in docs_result.scalars().all()}
+    if not user_docs:
+        return {"query": body.query, "results": [], "total": 0}
+
+    # Get current versions
+    ver_result = await db.execute(
+        select(DocumentVersion).where(
+            DocumentVersion.document_id.in_([UUID(d) for d in user_docs]),
+            DocumentVersion.is_current  == True,
+            DocumentVersion.is_deleted  == False,
+        )
+    )
+    version_map = {str(v.document_id): str(v.id) for v in ver_result.scalars().all()}
+
+    if body.document_id:
+        version_ids = [UUID(version_map[body.document_id])] if body.document_id in version_map else []
+    else:
+        version_ids = [UUID(v) for v in version_map.values()]
+
+    if not version_ids:
+        return {"query": body.query, "results": [], "total": 0}
+
+    # Keyword search on chunk content
+    chunks_result = await db.execute(
+        select(DocumentChunkModel).where(
+            DocumentChunkModel.document_version_id.in_(version_ids),
+            DocumentChunkModel.content.ilike(f"%{body.query}%"),
+        ).limit(body.limit)
+    )
+    chunks = chunks_result.scalars().all()
+
+    ver_to_doc = {v: k for k, v in version_map.items()}
+    results = []
+    for chunk in chunks:
+        doc_id = ver_to_doc.get(str(chunk.document_version_id))
+        results.append(ChunkResult(
+            chunk_id            = str(chunk.id),
+            content             = chunk.content,
+            chunk_index         = chunk.chunk_index,
+            page_number         = chunk.page_number,
+            document_id         = doc_id,
+            document_title      = user_docs.get(doc_id),
+            document_version_id = str(chunk.document_version_id),
+            similarity_score    = 1.0,
+        ))
+
+    return {"query": body.query, "results": results, "total": len(results)}

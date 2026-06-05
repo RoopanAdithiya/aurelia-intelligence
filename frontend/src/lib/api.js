@@ -39,6 +39,7 @@ export const authApi = {
 // ─── Documents ────────────────────────────────────────────────────────────────
 
 export const documentsApi = {
+  getFile: (id) => api.get(`/documents/${id}/file`, { responseType: 'blob' }).then(r => r.data),
   list: (params) =>
     api.get("/documents", { params }).then((r) => r.data),
 
@@ -82,6 +83,8 @@ export const extractionsApi = {
 export const searchApi = {
   semantic: (data) =>
     api.post("/search/semantic", data).then((r) => r.data),
+  keyword: (data) =>
+  api.post("/search/keyword", data).then((r) => r.data),
 };
 
 // ─── Chat ─────────────────────────────────────────────────────────────────────

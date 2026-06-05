@@ -4,7 +4,29 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import RetrievalScoreBadge from './RetrievalScoreBadge';
 
-export default function SearchResultCard({ chunk, onSelect, isSelected }) {
+function highlightText(text, query) {
+  if (!query || !query.trim()) return <>{text}</>;
+  const terms = query.trim().split(/\s+/).filter(Boolean);
+  const escaped = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const splitRegex = new RegExp(`(${escaped})`, 'gi');
+  const matchRegex = new RegExp(`^(${escaped})$`, 'i');
+  const parts = text.split(splitRegex);
+  return (
+    <>
+      {parts.map((part, i) =>
+        matchRegex.test(part) ? (
+          <mark key={i} className="bg-violet-500/20 text-violet-300 rounded-sm px-0.5 not-italic">
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
+
+export default function SearchResultCard({ chunk, query, onSelect, isSelected }) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
 
@@ -16,8 +38,9 @@ export default function SearchResultCard({ chunk, onSelect, isSelected }) {
   };
 
   const handleOpenWorkspace = (e) => {
-    e.stopPropagation();
-    navigate(`/documents/${chunk.document_id}`);
+    navigate(`/documents/${chunk.document_id}`, {
+      state: { targetChunkIndex: chunk.chunk_index }
+  })
   };
 
   const handleAskAI = (e) => {
@@ -26,7 +49,7 @@ export default function SearchResultCard({ chunk, onSelect, isSelected }) {
     navigate(`/documents/${chunk.document_id}`, {
       state: {
         prefillChat: true,
-        chatQuery: `In the context of: "${chunk.content.slice(0, 120)}…" — `,
+        chatQuery: `[Page ${chunk.page_number ?? '?'} · Chunk ${chunk.chunk_index}]\n"${chunk.content.slice(0, 200)}…"\n\nQuestion: `,
       },
     });
   };
@@ -84,7 +107,9 @@ export default function SearchResultCard({ chunk, onSelect, isSelected }) {
         </div>
 
         {/* Chunk preview */}
-        <p className="text-sm text-zinc-300 leading-relaxed">{preview}</p>
+        <p className="text-sm text-zinc-300 leading-relaxed">
+          {highlightText(preview, query)}
+        </p>
 
         {/* Actions — reveal on hover */}
         <div className="mt-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150">

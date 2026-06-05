@@ -22,7 +22,10 @@ export default function Search() {
   const [lastQuery, setLastQuery] = useState('');
 
   const searchMutation = useMutation({
-    mutationFn: (payload) => searchApi.semantic(payload),
+    mutationFn: (payload) =>
+    payload.mode === 'keyword'
+      ? searchApi.keyword(payload)
+      : searchApi.semantic(payload),
   });
 
   const handleSearch = useCallback(
@@ -107,6 +110,7 @@ export default function Search() {
         {selectedChunk ? (
           <SearchPreview
             chunk={selectedChunk}
+            query={lastQuery}
             onClose={() => setSelectedChunk(null)}
           />
         ) : (

@@ -1,12 +1,46 @@
 // src/components/search/SearchPreview.jsx
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import RetrievalScoreBadge from './RetrievalScoreBadge';
+import PDFViewerModal from './PDFViewerModal';
 
-export default function SearchPreview({ chunk, onClose }) {
+function highlightText(text, query) {
+  if (!query || !query.trim()) return <>{text}</>;
+  const terms = query.trim().split(/\s+/).filter(Boolean);
+  const escaped = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const splitRegex = new RegExp(`(${escaped})`, 'gi');
+  const matchRegex = new RegExp(`^(${escaped})$`, 'i');
+  const parts = text.split(splitRegex);
+  return (
+    <>
+      {parts.map((part, i) =>
+        matchRegex.test(part) ? (
+          <mark key={i} className="bg-violet-500/20 text-violet-300 rounded-sm px-0.5 not-italic">
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
+
+export default function SearchPreview({ chunk, query, onClose }) {
   const navigate = useNavigate();
+  const [showPDF, setShowPDF] = useState(false);
 
   return (
+    <>
+      {showPDF && (
+        <PDFViewerModal
+          documentId={chunk.document_id}
+          documentTitle={chunk.document_title}
+          initialPage={chunk.page_number ?? 1}
+          onClose={() => setShowPDF(false)}
+        />
+      )}
     <AnimatePresence mode="wait">
       {chunk ? (
         <motion.div
@@ -64,7 +98,7 @@ export default function SearchPreview({ chunk, onClose }) {
                 Content
               </p>
               <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">
-                {chunk.content}
+                {highlightText(chunk.content, query)}
               </p>
             </div>
 
@@ -84,21 +118,25 @@ export default function SearchPreview({ chunk, onClose }) {
           {/* Actions */}
           <div className="shrink-0 px-4 py-3 border-t border-zinc-800 space-y-2">
             <button
-              onClick={() => navigate(`/documents/${chunk.document_id}`)}
+              onClick={() => setShowPDF(true)}
+              className="w-full py-2 rounded border border-zinc-700 text-sm text-zinc-200
+                hover:bg-zinc-800 hover:border-zinc-500 transition-all"
+            >
+              Open Source  ↗  pg. {chunk.page_number ?? '?'}
+            </button>
+            <button
+              onClick={() => navigate(`/documents/${chunk.document_id}`, {
+                state: { targetChunkIndex: chunk.chunk_index }
+              })}
               className="w-full py-2 rounded border border-zinc-800 text-sm text-zinc-300
                 hover:bg-zinc-900 hover:border-zinc-700 transition-all"
             >
               Open workspace
             </button>
             <button
-              onClick={() =>
-                navigate(`/documents/${chunk.document_id}`, {
-                  state: {
-                    prefillChat: true,
-                    chatQuery: `In the context of: "${chunk.content.slice(0, 120)}…" — `,
-                  },
-                })
-              }
+              onClick={() => navigate(`/documents/${chunk.document_id}`, {
+                state: { targetChunkIndex: chunk.chunk_index }
+              })}
               className="w-full py-2 rounded border border-violet-800 text-sm text-violet-300
                 hover:bg-violet-900/20 hover:border-violet-600 transition-all"
             >
@@ -127,6 +165,7 @@ export default function SearchPreview({ chunk, onClose }) {
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }
 

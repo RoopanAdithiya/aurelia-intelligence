@@ -164,6 +164,7 @@ export default function ChatPanel({ document, chunkCount, onCitationClick, prefi
       {/* Input */}
       <ChatInput
         onSend={handleSend}
+        key={prefillQuery ?? 'default'}
         isLoading={isStreaming}
         defaultValue={prefillQuery ?? ''}
 

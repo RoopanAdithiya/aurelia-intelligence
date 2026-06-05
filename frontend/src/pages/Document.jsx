@@ -1,7 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useLocation } from 'react-router-dom';
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowLeft, FileText, Download, Clock, Cpu, Eye,
@@ -296,9 +296,21 @@ const CenterPanel = ({ extraction, content, chunkRefs }) => {
 
 // ── Right Panel ────────────────────────────────────────────────────────────────
 
-const RightPanel = ({ docId, chunks, doc, onCitationClick, prefillQuery }) => {
+const RightPanel = ({ docId, chunks, doc, onCitationClick, prefillQuery, targetChunkIndex }) => {
   const embedded = chunks?.filter(c => c.embedding_status === 'embedded') ?? []
   const [showChunks, setShowChunks] = useState(false)
+  const chunkItemRefs = useRef({})
+useEffect(() => {
+  if (targetChunkIndex == null) return
+  setShowChunks(true)
+  setTimeout(() => {
+    const el = chunkItemRefs.current[targetChunkIndex]
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.classList.add('!border-violet-500/60', '!bg-violet-500/10')
+    setTimeout(() => el.classList.remove('!border-violet-500/60', '!bg-violet-500/10'), 1800)
+  }, 100)
+}, [targetChunkIndex])
 
   return (
     <div className="flex flex-col gap-4">
@@ -334,7 +346,11 @@ const RightPanel = ({ docId, chunks, doc, onCitationClick, prefillQuery }) => {
           {showChunks && embedded.length > 0 && (
             <div className="mt-2 space-y-1.5 max-h-40 overflow-y-auto pr-1">
               {embedded.slice(0, 20).map(chunk => (
-                <div key={chunk.id} className="rounded-md bg-white/[0.03] border border-white/[0.05] px-2.5 py-2">
+                <div 
+  key={chunk.id}
+  ref={el => { chunkItemRefs.current[chunk.chunk_index] = el }}
+  className="rounded-md bg-white/[0.03] border border-white/[0.05] px-2.5 py-2 transition-all duration-300"
+>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[10px] font-mono text-white/25">#{chunk.chunk_index}</span>
                     {chunk.page_number && <span className="text-[10px] font-mono text-white/20">pg.{chunk.page_number}</span>}
@@ -375,6 +391,7 @@ export default function DocumentPage() {
   // line 373 — after useNavigate
 const location = useLocation()
 const prefillQuery = location.state?.prefillChat ? location.state.chatQuery : null
+const targetChunkIndex = location.state?.targetChunkIndex ?? null
 
   const { data: doc, isLoading, isError } = useDocument(id)
   const { data: extraction } = useDocumentExtraction(id)
@@ -457,7 +474,7 @@ const prefillQuery = location.state?.prefillChat ? location.state.chatQuery : nu
 <CenterPanel extraction={extraction} content={content} chunkRefs={chunkRefs} />
           </main>
           <aside className="w-72 shrink-0 sticky top-6 self-start">
-<RightPanel docId={id} chunks={chunks} doc={doc} onCitationClick={handleCitationClick} prefillQuery={prefillQuery} />
+<RightPanel docId={id} chunks={chunks} doc={doc} onCitationClick={handleCitationClick} prefillQuery={prefillQuery} targetChunkIndex={targetChunkIndex} />
           </aside>
         </div>
       </div>

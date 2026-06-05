@@ -3,6 +3,7 @@ Splits extracted document text into overlapping chunks
 and persists them to the document_chunks table.
 """
 import hashlib
+import re
 import uuid
 from typing import Optional
 
@@ -58,6 +59,27 @@ def _checksum(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _parse_pages_from_text(text: str) -> list[dict]:
+    """
+    Parse [Page N] markers embedded by extractor.py.
+    Returns list of {page: int, text: str} with exact page numbers.
+    """
+    pattern = re.compile(r'\[Page (\d+)\]')
+    parts = pattern.split(text)
+    pages = []
+    i = 1
+    while i < len(parts) - 1:
+        try:
+            page_num = int(parts[i])
+            page_text = parts[i + 1].strip()
+            if page_text:
+                pages.append({"page": page_num, "text": page_text})
+        except (ValueError, IndexError):
+            pass
+        i += 2
+    return pages
+
+
 async def chunk_and_store(
     db: AsyncSession,
     document_version_id: str,
@@ -83,25 +105,47 @@ async def chunk_and_store(
         return []
 
     chunk_objects = []
-    total_chunks = len(raw_chunks)
 
-    for idx, chunk_text in enumerate(raw_chunks):
-        estimated_page = None
-        if page_count and page_count > 0:
-            estimated_page = int((idx / total_chunks) * page_count) + 1
+    # ── Try page-aware chunking via [Page N] markers ──────────────────────────
+    pages = _parse_pages_from_text(extracted_text)
 
-        chunk = DocumentChunk(
-            document_version_id = uuid.UUID(document_version_id),
-            chunk_index         = idx,
-            content             = chunk_text,
-            content_checksum    = _checksum(chunk_text),
-            page_number         = estimated_page,
-            embedding_status    = "pending",
-        )
-        db.add(chunk)
-        chunk_objects.append(chunk)
+    if pages:
+        # Exact page numbers — chunk per page
+        idx = 0
+        for page_data in pages:
+            page_num = page_data["page"]
+            for chunk_text in _split_text(page_data["text"]):
+                chunk = DocumentChunk(
+                    document_version_id = uuid.UUID(document_version_id),
+                    chunk_index         = idx,
+                    content             = chunk_text,
+                    content_checksum    = _checksum(chunk_text),
+                    page_number         = page_num,
+                    embedding_status    = "pending",
+                )
+                db.add(chunk)
+                chunk_objects.append(chunk)
+                idx += 1
+    else:
+        # ── Fallback: estimate pages (TXT / DOCX / no markers) ───────────────
+        total_chunks = len(raw_chunks)
+        for idx, chunk_text in enumerate(raw_chunks):
+            estimated_page = None
+            if page_count and page_count > 0:
+                estimated_page = int((idx / total_chunks) * page_count) + 1
+
+            chunk = DocumentChunk(
+                document_version_id = uuid.UUID(document_version_id),
+                chunk_index         = idx,
+                content             = chunk_text,
+                content_checksum    = _checksum(chunk_text),
+                page_number         = estimated_page,
+                embedding_status    = "pending",
+            )
+            db.add(chunk)
+            chunk_objects.append(chunk)
 
     await db.flush()
 
-    print(f"✅ Chunked into {total_chunks} chunks (version {document_version_id})")
+    print(f"✅ Chunked into len({chunk_objects}) chunks (version {document_version_id})")
     return chunk_objects

@@ -27,3 +27,6 @@ chromadb/
 
 # Logs
 *.log
+
+
+backend/storage/

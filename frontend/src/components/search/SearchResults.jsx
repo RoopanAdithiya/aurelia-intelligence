@@ -93,6 +93,7 @@ export default function SearchResults({
         >
           <SearchGroup
             group={group}
+            query={query}
             selectedChunkId={selectedChunkId}
             onSelectChunk={onSelectChunk}
           />
